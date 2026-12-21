@@ -1,0 +1,7 @@
+# Temporary compatibility workaround for actionlint 1.7.12.
+# Ubuntu 26.04 is a GitHub-hosted runner, not a self-hosted runner.
+# See https://github.com/rhysd/actionlint/issues/682.
+# Remove when actionlint recognizes the label natively.
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04

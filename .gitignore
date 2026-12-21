@@ -1,0 +1,41 @@
+# Local development and generated files.
+.venv/
+.dev-tools/
+__pycache__/
+*.py[cod]
+.ruff_cache/
+.pytest_cache/
+.ty_cache/
+.coverage
+htmlcov/
+build/
+dist/
+*.egg-info/
+build-context/
+*.patch
+*.diff
+
+# Editor/OS scratch files.
+*~
+\#*\#
+.\#*
+.DS_Store
+
+# Launcher-owned host metadata (future phases).
+.docker-agent-jail/
+LOCKED
+
+# Local credentials, keys, certificates and histories.
+.env
+.env.*
+!.env.example
+credentials.env
+*.pem
+*.key
+*.crt
+*.cer
+*.p12
+*.pfx
+.bash_history
+.python_history
+.codex/

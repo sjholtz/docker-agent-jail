@@ -1,0 +1,3 @@
+# Repository files are UTF-8 text by default. Declare future binary or
+# byte-exact fixtures explicitly with -text (and explain their purpose).
+* text eol=lf
