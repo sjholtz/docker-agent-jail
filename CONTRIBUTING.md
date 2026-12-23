@@ -87,8 +87,8 @@ structure (adapt the headings to the scope):
 ## 1. Objectives and phase/subphase
 ## 2. Baseline and changed files
 ## 3. Issues
-## 4. Architectural decisions and alternatives
-## 5. Implementation walkthrough
+## 4. Architectural overview, decisions and alternatives
+## 5. Implementation walkthrough (module purpose, flow, then details)
 ## 6. Security considerations
 ## 7. Error handling, recovery and edge cases
 ## 8. Regression and integration tests
@@ -105,6 +105,45 @@ document. Keep the explanation, alternatives, resolution and remaining
 limitations in the relevant walkthrough, not in the index. Refresh the
 line references after final formatting. If no such issues arose, state
 that briefly.
+
+Walk through the implementation from the highest-level picture to the
+details. The reading order must build the human's understanding, not
+merely follow the order of definitions in the source files.
+
+1. Project/phase overview: explain the functionality in the larger
+   architecture, why it is needed, the participating modules, their
+   relationships and the overall control and data flow. Identify the
+   trust boundaries and the relevant design constraints. Use a simple
+   diagram where that clarifies a workflow or a handoff.
+2. Module overview: before the detailed walkthrough of each module,
+   explain its responsibilities and why it exists. Identify whether it
+   is a user-invoked executable, an imported implementation module,
+   both, or a configuration/recipe consumed by another component.
+   Explain who invokes or consumes it, how to invoke it (required
+   arguments, options, defaults, prerequisites and outputs), what it
+   calls or supplies, and the problems it must solve. Link to its
+   entry points, callers and consumers.
+3. Functional decomposition: describe how the module's major
+   responsibilities are divided among its functions, classes and
+   supporting utilities. Follow the logical execution order, even if
+   the source defines helpers before their callers. Explain who calls
+   each function, why it is needed, what it receives and produces, and
+   where shared utilities are reused. Link both the function definitions
+   and relevant call sites, using the final source line numbers.
+4. Implementation details: only after establishing this conceptual map,
+   explain the code blocks, language features, non-obvious choices,
+   failure paths and security constraints. Relate them back to the
+   responsibilities just described. For straightforward code, a short
+   explanation is sufficient; for tricky code, provide a detailed
+   walkthrough.
+
+Apply the same top-down approach to tests: explain what assurance the
+test module provides, its relationship to the real implementation, the
+test entry points and fixtures, then the individual cases. Distinguish
+real operations from simulated components. Avoid duplicating the same
+overview for trivial files; group tightly related files when their
+relationship is clearer that way. A list of descriptions of isolated
+functions is not a substitute for the conceptual map.
 
 Explain straightforward code by purpose and relationship to the rest of
 the project. For tricky code, explain it line by line or by small logical

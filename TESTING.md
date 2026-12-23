@@ -1,12 +1,13 @@
 # Development testing
 
-## Phase 1 scope
+## Phase 2 scope
 
-All current tests and static checks run on the host without Docker,
+Ordinary tests and static checks run on the host without Docker,
 provider keys, elevated privileges or runtime network access after
-provisioning. The integration directory is reserved for explicit
-real-Docker tests in later phases. No test currently asserts container
-isolation or production network behavior.
+provisioning. Phase 2 adds simulated Docker commands, genuine OpenSSL 3
+certificate validation and interactive Bash tests. The real-Docker
+smoke test is opt-in. No test currently asserts project containment
+or production network behavior.
 
 ## Tool versions
 
@@ -35,7 +36,8 @@ not a change to GitHub runner selection. No diagnostic filter is
 needed. Other unknown labels, including ubuntu-26.04-arm, remain
 rejected because the native installer supports only Linux x86_64.
 Remove the workaround when a reviewed actionlint upgrade recognizes
-the runner label natively. See DISCUSSION.md for the limitations.
+the runner label natively. The accepted Phase 1 DISCUSSION.md records
+the original issue.
 
 Action references were verified against the GitHub tag refs API. Both
 are direct commit refs, not annotated tag objects:
@@ -137,27 +139,158 @@ extra final LF. It never fixes files. Git's ignore rules apply only
 to untracked discovery; tracked files are checked even if ignored.
 Git symlinks and submodule entries are not traversed, and only an
 explicit -text Git attribute exempts byte-exact data. Document future
-binary/fixture exceptions in .gitattributes. An intentionally empty
-seed history in Phase 2 will need a narrowly scoped byte-exact
-exception; ordinary empty text files fail the final-LF rule.
+binary/fixture exceptions in .gitattributes. An intentionally
+empty seed history is generated in the image rather than tracked;
+ordinary empty text files fail the final-LF rule.
 
 ## Expected and observed results
 
-On Debian 13 Linux x86_64, Python 3.14.11, Git 2.56.1 and the pins
-above, the offline suite passed 20 tests. Ruff lint and format, ty,
-ShellCheck, shfmt, actionlint and repository whitespace passed.
-DISCUSSION.md records the detailed execution and fixture coverage.
+On Debian 13 Linux x86_64, Python 3.14.11 and the pinned development
+tools above, Phase 1 passed 20 offline tests. Phase 2 passed 38 offline
+tests, Ruff lint and format, ty, ShellCheck, shfmt, actionlint and
+repository whitespace. Correction 02-03 reran the full suite with
+42 tests, including four final Dockerfile RUN shell-recipe tests,
+and all static checks passed. DISCUSSION.md records the detailed
+execution and fixture coverage. OpenSSL 3 and Bash are used by the new offline
+tests, including synthetic certificates. No provider keys are needed.
 
-The workflow has been validated locally by actionlint; no GitHub Actions
-job has been executed by the assistant. Verify the job in GitHub before
-accepting the phase. No containers, networks, proxy, firewall changes,
-or live inference requests were used.
+The GitHub Actions workflow remains unchanged. It runs the same offline
+checker and new tests. Phase 1 was accepted by the human; hosted CI
+results were not independently verified by the assistant. Docker was
+not available to the assistant. On 2026-12-22 the human built both
+variants, rebuilt the CA variant, and passed all four smoke tests
+and manual history checks. The Codex cleanup warning was reproduced
+and isolated using a fresh CODEX_HOME. The correction requires
+retesting on the human's Docker host; offline tests do not prove
+image or container success.
 
-## Future integration
+## Phase 2: real image build and smoke tests (opt-in)
 
-Add explicitly invoked tests under tests/integration as phases acquire
-real Docker behavior. Use isolated projects, unique labels, synthetic
-credentials and targeted cleanup only. Keep ordinary unittest discovery
-from recursing into integration tests. Host firewall and live provider
-tests require separate authorization and an appropriate Linux
-environment. See MAP.md for phase-specific acceptance criteria.
+Run on a trusted Linux amd64 Docker host with BuildKit/Buildx, Python
+3.14 and OpenSSL 3. Building needs network access; the smoke container
+uses --network none, with no host mounts or provider credentials.
+The test tags below are examples dedicated to this review. Choose
+unused tags if these already exist in your daemon.
+
+From the repository root, check the host and repeat initialization:
+
+```bash
+./initialize.sh
+./initialize.sh
+docker info --format '{{.OSType}} {{.Architecture}}'
+```
+
+Inspect the reported XDG directories, ownership and permissions.
+Confirm existing config and credentials are unchanged; do not print
+real credentials. If testing preservation from scratch, use dedicated
+temporary XDG directories and synthetic files.
+
+Build and test without the optional inspection CA, then repeat:
+
+```bash
+./build.sh --without-ca --tag docker-agent-jail:phase2-smoke-offline
+bash tests/integration/smoke-image.sh \
+    docker-agent-jail:phase2-smoke-offline --without-ca
+./build.sh --without-ca --tag docker-agent-jail:phase2-smoke-offline
+bash tests/integration/smoke-image.sh \
+    docker-agent-jail:phase2-smoke-offline --without-ca
+```
+
+Expect the builder to report a build result and local image ID, and the
+smoke script to print Image smoke checks passed. The second build may
+use cached layers; identical IDs are not required because base tags
+and apt repositories can move; attestations can also change the
+exported image index digest even when the platform manifest and
+configuration are identical. A fresh tag does not disable the
+Docker cache. To verify a cold build, use a dedicated fresh Docker
+environment rather than pruning a shared daemon.
+
+Build the same recipe with a temporary synthetic public CA (the private
+key is generated separately and is never passed to the builder):
+
+```bash
+(
+    set -eu
+    umask 077
+    tmp="$(mktemp -d)"
+    trap 'rm -rf -- "$tmp"' EXIT
+    openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 \
+        -noenc -days 2 -subj '/CN=Phase 2 synthetic CA' \
+        -addext 'basicConstraints=critical,CA:TRUE' \
+        -keyout "$tmp/private.pem" -out "$tmp/public.pem"
+    ./build.sh --ca-cert "$tmp/public.pem" \
+        --tag docker-agent-jail:phase2-smoke-ca
+    bash tests/integration/smoke-image.sh \
+        docker-agent-jail:phase2-smoke-ca --with-ca
+    ./build.sh --ca-cert "$tmp/public.pem" \
+        --tag docker-agent-jail:phase2-smoke-ca
+    bash tests/integration/smoke-image.sh \
+        docker-agent-jail:phase2-smoke-ca --with-ca
+)
+```
+
+Inspect image configuration, IDs, layer instructions and actual versions:
+
+```bash
+docker image inspect docker-agent-jail:phase2-smoke-offline
+docker image inspect docker-agent-jail:phase2-smoke-ca
+docker history --no-trunc docker-agent-jail:phase2-smoke-ca
+```
+
+The image should have the expected labels and USER agent:agent, the
+specified environment, and no secret configuration. The exact staged
+file set and contents are independently asserted offline. Inspecting
+history is not a scan of filesystem layer contents, nor a guarantee
+against secrets from a user's own Docker configuration.
+
+The smoke script checks OS and Python, creates a venv, runs the versions
+of uv/uvx and Codex, checks required tools, home and workspace
+ownership/writability, root-managed defaults, trust variables and
+the optional public CA in the system bundle. The Dockerfile checks
+the exact uv and Codex versions at build time. The smoke script now
+rejects pre-existing ~/.codex or .codex-build-check.* before invoking
+Codex and fails if Codex reports stale arg0 directory cleanup failure.
+Bash history is also tested across prompts in an interactive subshell.
+The scripted bash -i has no controlling terminal; its messages about
+terminal process groups and unavailable job control are expected.
+They should not occur in the manual -it session below. Do not silence
+all stderr to remove them. No live client TLS
+request is made; test proxy/client behavior in later networking phases.
+
+For an interactive review of the default shell and Python history, use
+a disposable container with no mounts:
+
+```bash
+docker run --rm --pull=never --network none -it \
+    docker-agent-jail:phase2-smoke-offline /bin/bash
+```
+
+In the container, check id, pwd, echo "$HOME", the contents of
+/etc/docker-agent/bashrc, declare -p PROMPT_COMMAND, the relevant history
+variables and shopt histappend. Type a harmless command with and
+without a leading space, and inspect .bash_history before exit. Run
+python3, enter an expression such as 1 + 1, exit its REPL, and inspect
+$HOME/.python_history. There is deliberately no PYTHON_HISTORY
+override. Log out; this disposable container's changes will be lost.
+Persistent history across containers is a Phase 3 requirement.
+
+After applying correction 02-03, repeat both full build/rebuild/smoke
+sequences above. The new test must report success without either the
+Codex pre-existing-state diagnostic or stale arg0 cleanup warning.
+If a smoke test is run against an old image, it should fail the new
+clean-home check; rebuild that tag first. Do not remove Codex state
+from an existing persistent agent home as a workaround.
+
+Record build and smoke results, IDs, versions, errors and the human
+review before accepting Phase 2. If desired, remove only the two test
+tags that you created for this review:
+
+```bash
+docker image rm docker-agent-jail:phase2-smoke-offline \
+    docker-agent-jail:phase2-smoke-ca
+```
+
+Do not run a global prune. Do not use real credentials or an actual
+project for these tests. Future real Docker lifecycle, host firewall
+and live provider tests require separate explicit invocation and an
+appropriate Linux environment.

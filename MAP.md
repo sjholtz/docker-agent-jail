@@ -1,9 +1,9 @@
 # Docker Agent Jail — Development Map
 
-**Baseline:** Accepted Phase 0 (2026-12-20); Phase 1 delivery, 2026-12-21
+**Baseline:** Accepted Phase 1 (2026-12-21), shared-baseline
 
-**Current work:** Phase 1 — repository and development infrastructure.
-**Next increment:** Phase 2, only after Phase 1 acceptance.
+**Current work:** Phase 2 — host initialization and image construction.
+**Next increment:** Phase 3, only after Phase 2 acceptance.
 
 This is a cumulative roadmap, not a changelog. Keep it current in every
 increment. `DESIGN.md` contains the architecture and decision rationale;
@@ -33,7 +33,7 @@ A phase may be split across multiple independently reviewable patches.
 | Milestone | Phases | Deliverable | Current status |
 | --- | --- | --- | --- |
 | Phase 0 | 0 | Architecture and development standards | Accepted |
-| v0.1 | 1–2 | Development infrastructure and reusable image | Phase 1 locally verified; Phase 2 planned |
+| v0.1 | 1–2 | Development infrastructure and reusable image | Phase 1 accepted; Phase 2 correction, Docker retest pending |
 | v0.2 | 3–5 | Persistent offline terminal jail and host project lifecycle | Planned |
 | v0.3 | 6 | Restricted host-local services and network profiles | Planned |
 | v0.4 | 7–7.2 | Restricted remote APIs, maintenance and external tool services | Planned |
@@ -69,8 +69,7 @@ Phase 1. Unresolved implementation choices are explicitly retained.
 
 ## 4. Phase 1 — Repository and development infrastructure
 
-**Status:** Implemented and locally verified; hosted CI and human
-acceptance pending.
+**Status:** Accepted by the human; shared baseline established.
 **Depends on:** Phase 0 acceptance.
 
 ### 4.1. Repository structure
@@ -117,11 +116,11 @@ entry point when their functions are implemented. Choose the actual
 module layout incrementally; the common implementation may be Python,
 Bash, or a carefully justified combination. Avoid speculative modules.
 
-The delivered skeleton contains only infrastructure: project metadata,
-editor/Git conventions, developer tools, tests and documentation.
-The Dockerfile, initialize/build scripts, defaults and actual launcher
-modules in the growth outline above are deliberately absent (Phase 2+).
-The .dockerignore is deny-all until a reviewed build context exists.
+The Phase 1 skeleton contained infrastructure only. Phase 2 adds the
+Dockerfile, initialize/build scripts and defaults, and replaces the
+deny-all .dockerignore with a build allowlist. Empty histories are
+generated in the image rather than tracked as files. Actual launcher
+modules remain deferred.
 
 ### 4.2. Implementation tasks
 
@@ -152,8 +151,8 @@ The .dockerignore is deny-all until a reviewed build context exists.
 - [x] Local CI-equivalent commands are documented and reproducible.
 - [x] GitHub Actions execution is explicitly left for the human to
   verify; actionlint and equivalent local checks passed.
-- [ ] Human reviews the increment, verifies hosted CI, and establishes
-  `shared-baseline`.
+- [x] Human reviews and accepts the increment and establishes
+  `shared-baseline`. Hosted CI results were not independently verified.
 
 ### 4.4. Verification and remaining work
 
@@ -170,65 +169,106 @@ The .dockerignore is deny-all until a reviewed build context exists.
   The target jail image remains to be tested in Phase 2.
   actionlint 1.7.12 requires temporary registration of the exact
   hosted runner label in its custom-label configuration. See
-  TESTING.md and the issue index in DISCUSSION.md.
-- No hosted CI run, Docker tests, or first Git commit/tag was performed.
-  The initial ZIP excludes Git metadata and generated tools/caches.
-  The human runs the same local checks and establishes the baseline
-  after review, as described in README.md and CONTRIBUTING.md.
+  TESTING.md and the Phase 1 discussion in the accepted baseline.
+- In Phase 1 the assistant performed no hosted CI or Docker tests.
+  The human accepted all files unchanged, committed, tagged locally,
+  and pushed to GitHub. The Phase 2 patch is based on commit
+  c4f2c883eabef2ddfab67cbf4574d4004f46ec93, cross-checked against
+  the accepted Phase 1 tree.
 
 ## 5. Phase 2 — Host initialization and image construction
 
-**Status:** Planned.
-**Depends on:** Phase 1.
+**Status:** Implemented; initial real builds and smoke checks passed.
+Correction 02-03 passes offline checks; Docker retest and human
+acceptance pending.
+**Depends on:** Phase 1 acceptance.
+
+Patch 02-02 improves the implementation walkthrough for human review
+and establishes the top-down documentation requirement in
+CONTRIBUTING.md Section 2.2. It is documentation-only, applied after
+02-01. No implementation, test code or acceptance criteria changed.
+Patch 02-03 follows the human's real testing and confirmed Codex
+cleanup warning; isolate the build-time version check and require
+a clean seed home. See DISCUSSION.md and TESTING.md.
 
 ### 5.1. Host initialization and build context
 
-- [ ] Implement `initialize.sh` with Docker and prerequisite checks.
-- [ ] Create minimal XDG configuration/state directories safely; preserve
+The following host-script tasks were exercised with real filesystem,
+OpenSSL and Bash operations, and a simulated Docker CLI. Actual Docker
+access/build/output behavior still requires the checks in Section 5.4.
+
+- [x] Implement `initialize.sh` with Docker and prerequisite checks.
+- [x] Create minimal XDG configuration/state directories safely; preserve
   existing configuration and credentials on repeated initialization.
-- [ ] Implement `build.sh` with a clean temporary build context and
+- [x] Implement `build.sh` with a clean temporary build context and
   explicit file selection.
-- [ ] Validate and stage only the public mitmproxy CA certificate.
-- [ ] Define behavior when the certificate is absent (remote-ready build
+- [x] Validate and stage only the public mitmproxy CA certificate.
+- [x] Define behavior when the certificate is absent (remote-ready build
   versus explicit certificate-free build, if supported).
-- [ ] Pass through build arguments without unsafe shell evaluation.
-- [ ] Report the built image identity; clean only generated context files.
+- [x] Pass through build arguments without unsafe shell evaluation.
+- [x] Report the built image identity; clean only generated context files.
 
 ### 5.2. Dockerfile and development software
 
-- [ ] Verify availability of `ubuntu:26.04` and Python 3.14 packages.
-- [ ] Install essential development tools, process utilities, CA trust,
+- [x] Verify availability of `ubuntu:26.04` and Python 3.14 packages
+  using registry/package metadata and real image construction.
+- [x] Install essential development tools, process utilities, CA trust,
   and capability inspection tools.
-- [ ] Create non-root `agent` with stable UID/GID and owned directories.
-- [ ] Install pinned `uv` and `uvx` using official multi-stage source.
-- [ ] Set `UV_PYTHON_DOWNLOADS=never` and `UV_LINK_MODE=copy`.
-- [ ] Install pinned Codex CLI; evaluate standalone versus npm method.
+- [x] Create non-root `agent` with stable UID/GID and owned directories.
+- [x] Install pinned `uv` and `uvx` using official multi-stage source.
+- [x] Set `UV_PYTHON_DOWNLOADS=never` and `UV_LINK_MODE=copy`.
+- [x] Install pinned Codex CLI; evaluate standalone versus npm method.
 - [ ] Configure applicable CA trust variables and verify client support.
-- [ ] Review version and digest pinning; document explicit upgrades.
+- [x] Review version and digest pinning; document explicit upgrades.
+
+The Dockerfile implements the installation and user settings above,
+with Ubuntu 26.04, uv/uvx 0.13.15, Codex 0.179.0, and agent
+UID/GID 10001. The human's four initial smoke tests verified these
+items on 2026-12-22. Live TLS client support remains deferred to the
+networking phases. The corrected image still needs a retest.
 
 ### 5.3. Bash and home defaults
 
-- [ ] Install root-owned `/etc/docker-agent/bashrc`.
-- [ ] Seed `/home/agent/.bashrc` to source system defaults before local
+- [x] Install root-owned `/etc/docker-agent/bashrc`.
+- [x] Seed `/home/agent/.bashrc` to source system defaults before local
   customization; include empty histories and other approved defaults.
-- [ ] Configure unlimited histories, `histappend`, leading-space
+- [x] Configure unlimited histories, `histappend`, leading-space
   exclusion, prompt-time history appending, editor and local tool PATH.
 - [ ] Review system Bash configuration with the human before finalizing.
-- [ ] Use default Python 3.14 history behavior; no old-version workaround.
+- [x] Use default Python 3.14 history behavior; no old-version workaround
+  in the configuration; the human confirmed interactive Python history.
+
+The human's smoke tests and manual interactive Bash/Python session
+verified the installed files, history and prompts. Final human
+acceptance of the corrected image remains open.
 
 ### 5.4. Tests and acceptance criteria
 
 - [ ] Clean build and repeated build succeed; arguments pass correctly.
-- [ ] Image has expected OS, Python, uv, uvx, Codex, and utilities.
-- [ ] Runtime identity is non-root; agent cannot write system defaults.
-- [ ] Seed home is correctly owned and writable by agent.
-- [ ] Interactive Bash startup and history behavior work as intended.
+- [x] Image has expected OS, Python, uv, uvx, Codex, and utilities.
+- [x] Runtime identity is non-root; agent cannot write system defaults.
+- [x] Seed home is correctly owned and writable by agent.
+- [x] Interactive Bash startup and history behavior work as intended.
 - [ ] CA trust is installed as intended; no private key or real provider
   secret appears in context, image layers, configuration or history.
-- [ ] Missing prerequisites and invalid certificates fail clearly.
-- [ ] Repeated initialization preserves existing credentials/config.
-- [ ] Offline script tests pass; real Docker smoke tests are documented
+- [x] Missing prerequisites and invalid certificates fail clearly
+  in offline host-script tests.
+- [x] Repeated initialization preserves existing credentials/config
+  in offline host-script tests.
+- [x] Offline script tests pass; real Docker smoke tests are documented
   and their actual execution status recorded.
+- [ ] Corrected image seeds no Codex state or build-check directory;
+  Codex startup produces no stale-helper cleanup warning for either
+  CA variant; rerun both complete build/rebuild/smoke sequences.
+
+The checked runtime criteria above were verified for patches 02-01
+and 02-02 by the human. The synthetic-CA build and rebuild passed; the
+certificate-free image was built once and smoke-tested twice. CA
+verification succeeded and image history/configuration showed no
+secret material; history inspection is not a full layer scan. Real
+Docker was unavailable to the assistant for 02-03. The 42 offline
+tests passed, but the corrected image has not been built or tested.
+See TESTING.md for the remaining review and retest.
 
 **Milestone v0.1:** Reproducible development environment, before project
 identity, persistent volumes, or real agent networking are introduced.
@@ -768,13 +808,14 @@ problem or newly approved requirement justifies the added complexity.
 
 ## 15. Current increment and next handoff
 
-**Current:** Phase 1 initial repository with development infrastructure,
-quality checks, pinned dependencies, offline regression tests and
-operational documentation. Local checks passed; hosted CI and human
-review are outstanding. No Docker runtime behavior is implemented.
+**Current:** Phase 2 host initialization and image recipe, with initial
+real image validation on the human's host. Correction 02-03 isolates
+build-time Codex state; local checks passed (42 tests). The corrected
+image and both build/rebuild sequences require Docker retesting.
+Project-specific runtime behavior is not implemented.
 
-**Next:** Review the ZIP, run the documented checks, verify hosted CI,
-and accept or revise the initial tree. Initialize and commit locally,
-then establish the shared-baseline tag after agreement. Phase 2 starts
-only after acceptance; use plain Git diff patches for later increments.
-The architectural questions in DESIGN.md Section 14 remain open.
+**Next:** Apply 02-03 on top of 02-01 and 02-02. Review the patch,
+run offline checks and both Docker build/rebuild/smoke sequences,
+then accept or revise the increment. Commit and advance the shared
+baseline only after agreement. Phase 3 starts only after acceptance.
+Later architectural questions in DESIGN.md Section 14 remain open.

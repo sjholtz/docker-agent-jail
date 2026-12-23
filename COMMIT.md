@@ -1,10 +1,15 @@
-Establish Phase 1 repository and development infrastructure
+Implement Phase 2 host initialization and image construction
 
-- Preserve the accepted Phase 0 architecture and contribution standards
-  and update the roadmap to reflect the initial implementation.
-- Lock Python 3.14 development tools and provision pinned native tools
-  with checksum verification.
-- Add repository-wide whitespace and static checks, offline regression
-  tests, and a matching GitHub Actions workflow.
-- Document setup, verification, security limitations and the review
-  handoff without implementing Docker runtime functionality.
+- Check host and Docker prerequisites and prepare private XDG
+  directories without modifying existing configuration or credentials.
+- Stage an explicit temporary build context with optional validated
+  public CA and pass reviewed version options to Docker.
+- Define the Ubuntu 26.04 image with distribution Python 3.14, pinned
+  uv/uvx and verified standalone Codex release package.
+- Establish stable non-root ownership and layered Bash/home defaults.
+- Add offline regression coverage and opt-in real-image smoke checks;
+  document the implementation, limitations and acceptance procedure.
+- Explain the Phase 2 implementation top-down and require the same
+  architecture-to-detail review approach in future walkthroughs.
+- Isolate Codex's build-time version check from the runtime home;
+  cover cleanup, failed version checks and unexpected seeded state.

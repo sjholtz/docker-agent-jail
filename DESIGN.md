@@ -2,8 +2,9 @@
 
 **Baseline:** Phase 0 — revised design, 2026-12-20
 
-**Status:** Phase 0 design accepted; Phase 1 development infrastructure
-implemented. Runtime implementation and validation remain planned.
+**Status:** Phase 0 and Phase 1 accepted; Phase 2 image construction
+implemented and smoke-tested on the human's host; correction 02-03
+awaits real-Docker retest. Project runtime implementation remains planned.
 
 This document defines the architecture for Docker Agent Jail. It records
 agreed requirements, preferred approaches that require validation, and
@@ -103,29 +104,40 @@ home or configuration directories.
 
 Use `ubuntu:26.04` as the initial base image, with Python 3.14 from the
 distribution. Use one image for offline, local or remote inference,
-external tool services, and maintenance operation. Network authorization is a runtime policy rather
-than an image variant.
+external tool services, and maintenance operation. Network authorization
+is a runtime policy rather than an image variant.
 
 The initial image should contain Bash, Python and its venv support,
 `uv`, `uvx`, Codex, Git, C/C++ build tools, Make, CA certificates, curl,
 nano, procps, ripgrep, and tools needed to inspect capabilities and test
 isolation. Bubblewrap may be installed for Codex compatibility testing.
-The exact package list and installation approach will be reviewed in
-Phase 2. Node.js and npm are not required solely to run Codex if a
-standalone installation is suitable; they may be useful independently.
+The exact package list is in Dockerfile. Install bubblewrap and the
+inspection utilities iproute2, iputils-ping, libcap2-bin, util-linux
+and acl, and diffutils/patch for future comparison work. Node.js and
+npm are unnecessary for the chosen Codex installation; they may be
+useful independently.
 
 Pin `uv` and Codex to explicitly selected versions. Prefer copying the
 `uv` and `uvx` executables from a versioned official Astral image with a
 multi-stage build. Investigate an official standalone Codex release
 before using a pinned npm installation. Verify architecture compatibility
-and available integrity information. Previously discussed version numbers
-were examples, not approved release pins.
+and available integrity information. Phase 2 selects uv/uvx 0.13.15
+and the official Codex 0.179.0 Linux x86_64 musl standalone package
+with its SHA-256 verified before extraction. Preserve the complete Codex package layout; no Node/npm
+is needed for the chosen installation. Initially target Linux amd64.
 
 Expose build arguments such as `UBUNTU_VERSION`, `UV_VERSION`, and
 `CODEX_VERSION`. Versions remain unchanged until deliberately updated.
 Image tags and package repositories may be mutable; a versioned build is
 not necessarily bit-for-bit reproducible. Consider digest pinning and
-record actual image IDs and resolved tool versions.
+record actual image IDs and resolved tool versions. Phase 2 uses exact
+release tags for Ubuntu and uv rather than digest pinning, to allow
+explicit version arguments without a separate digest mapping. Distro
+packages are not frozen. The Codex release digest is pinned; a changed
+Codex version requires a reviewed digest. Build-time version checks
+must not initialize Codex's persistent home: use a disposable
+CODEX_HOME outside the system temporary directory and remove it in
+the same image layer. The initial agent home contains no Codex state.
 
 ### 3.2. Host initialization and build script
 
@@ -133,6 +145,11 @@ record actual image IDs and resolved tool versions.
 prerequisites, and configuration/state directories. Repeated invocation
 must preserve existing configuration and credentials. It must not
 silently grant Docker access or install privileged host firewall rules.
+The initializer creates only private, owned XDG application directories
+(mode 0700 for new directories) and checks Linux amd64 daemon access,
+host Python 3.14 and OpenSSL. Schemas and credentials creation are
+deferred to the phases that use them. The selected Docker context and
+host paths are trusted inputs; durable daemon identity is Phase 3.
 
 `build.sh` should assemble a clean, preferably temporary build context
 containing only the Dockerfile, intended defaults, and required public
@@ -140,14 +157,21 @@ certificate material. Pass supported Docker build arguments through,
 clean up generated files safely, and report the resulting image ID.
 Do not use a project directory or the whole host home as a build context.
 Maintain `.dockerignore` and `.gitignore` as separate safeguards.
+Phase 2 stages the explicit allowlist in a private temporary directory,
+passes only supported version/tag options as separate arguments, and
+reports the loaded image ID. No custom staging directory or unrestricted
+Docker argument forwarding is provided.
 
 For remote/proxy support, use only the public mitmproxy CA certificate
 (e.g. `mitmproxy-ca-cert.pem`, copied with a `.crt` suffix for the
 Ubuntu trust-store installation). Never copy `mitmproxy-ca.pem` or other
 private key material, provider credentials, or real host shell histories.
 Validate the certificate and install it with the distribution trust-store
-mechanism. A certificate-free offline/local-only build is a possible
-optional build configuration, not a separate required image.
+mechanism. Require one valid, self-signed public CA in PEM format;
+reject keys, bundles, trailing data, non-CA certificates and final
+symlinks. Default
+to the mitmproxy public CA path; absence is an error unless the human
+explicitly requests --without-ca. Both use the same image recipe.
 
 Evaluate the following trust configuration for the pinned clients:
 
@@ -158,14 +182,17 @@ ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt \
     CODEX_CA_CERTIFICATE=/etc/ssl/certs/ca-certificates.crt
 ```
 
-The actual clients must be tested; certificate verification must not be
-disabled to make a client work. Installing a trusted inspection CA has
+Phase 2 sets all four variables; the Codex-specific variable is
+supported in the pinned release. Actual client TLS behavior must be
+tested in the appropriate networking phases; certificate verification
+must not be disabled to make a client work. Installing a trusted CA has
 security implications and is intentional for approved proxy traffic.
 
 ### 3.3. Container user and Bash defaults
 
 Create a non-root `agent` user with a stable UID/GID across image builds.
-The actual UID/GID is an implementation choice. `/home/agent` and the
+Phase 2 selects UID/GID 10001, independent of host IDs and avoiding
+the common Ubuntu first-user UID/GID 1000. `/home/agent` and the
 initial `/workspace` must have appropriate ownership. The image's tools
 and system-level defaults must not be writable by the agent.
 
@@ -197,11 +224,12 @@ shopt -s histappend
 PROMPT_COMMAND='history -a'
 ```
 
-This is a starting configuration for review in Phase 2, not an immutable
-specification of every Bash setting. Preserve any subsequently accepted
-prompt hooks rather than overwriting them accidentally. Test the history
-behavior in interactive shells. Leading-space commands are omitted from
-ordinary Bash history, but may appear in other logs. History is not a
+The actual Phase 2 root-owned file implements these defaults for
+interactive Bash, with an idempotent local PATH addition and
+PROMPT_COMMAND array insertion to preserve existing hooks. Human
+review remains pending. Test the history behavior in interactive
+shells. Leading-space commands are omitted from ordinary Bash history,
+but may appear in other logs. History is not a
 security audit record and may be changed or deleted by the agent.
 
 Seed `.bash_history` and `.python_history` as empty files, not copies of
@@ -1289,7 +1317,7 @@ The following are intentionally not settled implementation details:
 
 | Topic | Work still required |
 | --- | --- |
-| Image | Verify base image, package set, exact pins, UID/GID, Bash defaults and certificate handling. |
+| Image | Initial real builds and smoke checks passed; retest clean Codex home and both build configurations after correction 02-03. |
 | Registry | Select schema, daemon/context identity, safe relocation checks and transaction durability. |
 | Duplication | Resolve copied lock/baseline and pending workspace changes; test consistent volume copies. |
 | Import/export | Define filters, Git policy, ownership normalization, safe staging, metadata changes and repeated export semantics. |
@@ -1299,7 +1327,7 @@ The following are intentionally not settled implementation details:
 | Remote APIs | Define per-service authorization, credential binding, transport support and proxy integration. |
 | External tools | Select controlled retrieval mechanism, SSRF defenses, scoped MCP/tool services and any protocol-aware controls in Phase 7.2. |
 | Maintenance | Select in-place versus temporary-container execution, safe shared-state handling and optional request/approval service. |
-| Codex | Select actual sandbox/approval flags, standalone installation, proxy authentication and optional local inference. |
+| Codex | Standalone package selected in Phase 2; actual sandbox/approval flags, proxy authentication and optional local inference remain open. |
 | CLI | Freeze command names, argument precedence, exit codes, and destructive-operation behavior. |
 
 Deferred features include full three-way merge automation, automated

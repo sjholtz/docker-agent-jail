@@ -1,3 +1,15 @@
-# Phase 1: deny all input until Phase 2 defines a minimal build context.
-# This is not a workspace import filter or a substitute for staging.
+# Deny all by default; build.sh stages exactly this allowlist separately.
+# This is a build-context filter, not a workspace import/export policy.
 **
+!Dockerfile
+!.dockerignore
+!defaults/
+!defaults/system/
+!defaults/system/bashrc
+!defaults/home/
+!defaults/home/.bashrc
+!defaults/home/.profile
+!defaults/home/.gitconfig
+!certificates/
+!certificates/.keep
+!certificates/mitmproxy.crt

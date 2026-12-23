@@ -1,0 +1,32 @@
+# Root-owned image defaults. The agent's .bashrc sources this first.
+# Only interactive Bash sessions use these settings.
+case $- in
+    *i*) ;;
+    *) return ;;
+esac
+
+export EDITOR=nano
+export VISUAL=nano
+case ":$PATH:" in
+    *":$HOME/.local/bin:"*) ;;
+    *) export PATH="$HOME/.local/bin:$PATH" ;;
+esac
+
+HISTSIZE=-1
+HISTFILESIZE=-1
+HISTCONTROL=ignorespace
+shopt -s histappend
+
+# Preserve existing scalar/array prompt hooks and avoid duplication on
+# repeated sourcing. Bash executes each PROMPT_COMMAND array element.
+_docker_agent_history_hook() {
+    local hook
+    for hook in "${PROMPT_COMMAND[@]}"; do
+        if [[ "$hook" == 'history -a' ]]; then
+            return
+        fi
+    done
+    PROMPT_COMMAND=('history -a' "${PROMPT_COMMAND[@]}")
+}
+_docker_agent_history_hook
+unset -f _docker_agent_history_hook
